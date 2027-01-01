@@ -2,7 +2,6 @@
 
 #include "rip/rip.h"
 
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -15,6 +14,8 @@
 
 #include "ntdlib/cafe/snd/effect_setup.h"
 #include "ntdlib/cafe/snd/engine.h"
+#include "ntdlib/cafe/snd/game_effects.h"
+#include "ntdlib/cafe/snd/known_archives.h"
 #include "ntdlib/cafe/snd/length_model.h"
 #include "ntdlib/cafe/snd/sequence.h"
 #include "ntdlib/cafe/snd/sequence_starts.h"
@@ -160,121 +161,21 @@ ArchiveDescriptor GameSettings(const title::GameFiles& game, const GameProfile* 
 namespace
 {
 
+// The effects of the game whose archive has the SHA-1 `archive_sha1`, from ntdlib's table of the games' effects. The
+// table cites each game's set-up.
+std::vector<nwsnd::EffectSetup> EffectsOfGame(std::string_view archive_sha1)
+{
+    const nwsnd::GameEffects* effects = nwsnd::FindGameEffects(archive_sha1);
+    return effects ? effects->setups : std::vector<nwsnd::EffectSetup>();
+}
+
 const std::vector<EffectProfile>& KnownEffectProfiles()
 {
-    // The parameters' floats, as their bits.
-    const auto f = [](float value)
-    {
-        return std::bit_cast<uint32_t>(value);
-    };
-
-    // Nintendo Land's flag of the threaded path, the first byte of its word.
-    constexpr uint32_t kThreaded = 0x01000000;
-
     static const std::vector<EffectProfile> kProfiles = {
-        // Animal Crossing: amiibo Festival. bbq::settingAudio (0x02345D84) puts an FxDelay on the TV's aux A at boot: a
-        // delay of 300 ms, a feedback of 0.4, an output gain of 1, a longest delay of 500 ms and the low-pass filter
-        // open. The game's scenes set no other effect.
-        {kAmiiboFestival,
-         {{nwsnd::kEffectDeviceTv,
-           0,
-           nwsnd::EffectType::kDelay,
-           {f(300.0f), f(0.4f), f(1.0f), f(500.0f), f(1.0f)},
-           {}}}},
-        // Mario Party 10 (USA). At boot, mp::audio::setting (0x02E1F280) sets up the preset EFFECT_A_COMMON.
-        // NdSysAudio::appendFxReverbStd (0x020EF394) then puts an FxReverbStd on the TV's aux A: a pre-delay of 10 ms,
-        // a fused time of 2.2 s, a coloration of 0.6, a damping of 0.3, an output gain of 1, early mode 4, a longest
-        // pre-delay of 50 ms, fused mode 4, an early gain of 0.3 and a fused gain of 0.55. The GamePad gets the same
-        // reverb. CSF plays only the TV's output.
-        {kMarioParty10,
-         {{nwsnd::kEffectDeviceTv,
-           0,
-           nwsnd::EffectType::kReverbStd,
-           {f(0.01f), f(2.2f), f(0.6f), f(0.3f), f(1.0f), 4, f(0.05f), 4, f(0.3f), f(0.55f)},
-           {}}}},
-        // Wii Party U (USA, Rev 1). At boot, np::snd::setting (0x031BDF34) loads sound/common/NEXPY_PRESETS.bin and
-        // sets up its preset SND_EFFECT_AUXA_00 for the TV. NdSysAudio::setFxPreset (0x0229463C) then puts the preset's
-        // one effect on the TV's aux A through appendFxReverbHi (0x0229430C): an FxReverbHi with a pre-delay of 10 ms,
-        // a fused time of 2 s, a coloration of 0.6, a damping of 0.4, a crosstalk of 0.1, an output gain of 1, early
-        // mode 4, a longest pre-delay of 50 ms, fused mode 4, an early gain of 0.35 and a fused gain of 0.45. The
-        // GamePad gets the same reverb from SND_EFFECT_AUXA_00_DRC. Nothing changes aux A later. The scenes' settings
-        // (0x022960A8) and the minigames' modules set bus B only, and the vocal archives (0x022978D4) set bus C.
-        {kWiiPartyU,
-         {{nwsnd::kEffectDeviceTv,
-           0,
-           nwsnd::EffectType::kReverbHi,
-           {f(0.01f), f(2.0f), f(0.6f), f(0.4f), f(0.1f), f(1.0f), 4, f(0.05f), 4, f(0.35f), f(0.45f)},
-           {}}}},
-        // Nintendo Land (USA). The game's code defines two effect classes, a reverb (constructor 0x02018784) and a
-        // delay (0x020179C8). As each attraction's scene starts, its sound manager's set-up (slot +0x54 of its vtable)
-        // calls 0x0201F918 twice. Each call makes a reverb and gives it the scene's parameters. The set-up appends one
-        // reverb to the TV's aux A and the other to the GamePad's (0x0201FB30). Every scene gives an all-pass
-        // coefficient of 0.6, a damping of 0.4 and a gain of 1, the 32 kHz tables, and the threaded path with a ring of
-        // 8 frames and a start of 4. The plaza's set-up (0x028D4D2C) appends the delay and then a reverb to the TV's
-        // aux A, at the 48 kHz rate. The plaza's set-up also puts level meters on both devices' aux A. The meters leave
-        // the sound as it is. Each effect here lists the attraction's sequences that send to aux A, by their indices in
-        // lunch.bfsar. Their labels start with the attraction's prefix. The addresses below are the set-up's first
-        // call. Animal Crossing: Sweet Day (DBT, 0x028B8468), Captain Falcon's Twister Race (FZR, 0x028BC1CC) and
-        // Yoshi's Fruit Cart (YSI, 0x028DBB5C) set reverbs too. None of their sequences sends to aux A. CSF plays only
-        // the TV's output.
-        {kNintendoLand,
-         {
-             // The plaza (TTL): SE_TTL_STATUE_Gwr_Seaweed. A delay of 0.04 ms at 48 kHz, one sample, without feedback,
-             // at a level of 0.5 and a damping of 0.3. Then a reverb without the pre-delay and the early reflection
-             // (set 0, a level of 0), a decay of 3 s and a level of 1.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandDelay,
-              {f(0.04f), f(0.0f), f(0.5f), f(0.3f), 1, kThreaded, 8, 4},
-              {816}},
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.0f), f(3.0f), f(0.6f), f(0.4f), f(1.0f), 0, 0, f(0.0f), f(1.0f), 1, kThreaded, 8, 4},
-              {816}},
-             // Octopus Dance (GWR, 0x028BD6D8): a pre-delay of 20 ms, a decay of 1 s, early reflection 1, set 3, an
-             // early level of 0.1 and a level of 0.9. SE_GWR_CORECT_L, SE_GWR_CORECT, SE_GWR_OCT_L_HIT, and the TV's
-             // and GamePad's SUBMARINE_HIT, BOAT_HIT, SEAWEED_HIT and HEART_HIT.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.02f), f(1.0f), f(0.6f), f(0.4f), f(1.0f), 1, 3, f(0.1f), f(0.9f), 0, kThreaded, 8, 4},
-              {1159, 1160, 1200, 1201, 1202, 1203, 1204, 1205, 1206, 1207, 1208}},
-             // Luigi's Ghost Mansion (LIG, 0x028C0E50): as Octopus Dance, with early reflection 3.
-             // SE_LIG_S_TUTORIAL_START, SE_LIG_S_COUNT_DOWN and SE_LIG_S_TIMEUP.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.02f), f(1.0f), f(0.6f), f(0.4f), f(1.0f), 3, 3, f(0.1f), f(0.9f), 0, kThreaded, 8, 4},
-              {1216, 1217, 1218}},
-             // Metroid Blast (MTR, 0x028C496C): as Octopus Dance, with early reflection 5 and set 4. The five
-             // SE_MTR_COUNTDOWN sounds, SE_MTR_S_REMAIN_30, SE_MTR_PLAYER_SNIPE_ALERT and SE_MTR_SAMS_SEARCH.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.02f), f(1.0f), f(0.6f), f(0.4f), f(1.0f), 5, 4, f(0.1f), f(0.9f), 0, kThreaded, 8, 4},
-              {1311, 1312, 1313, 1314, 1315, 1320, 1348, 1378}},
-             // Takamaru's Ninja Castle (NZM, 0x028CA158): as Luigi's Ghost Mansion. SE_NZM_S_GAME_START,
-             // SE_NZM_NEBUTA_MOUTH_DAMAGE and SE_NZM_NEBUTA_DAMAGE_LAST.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.02f), f(1.0f), f(0.6f), f(0.4f), f(1.0f), 3, 3, f(0.1f), f(0.9f), 0, kThreaded, 8, 4},
-              {1594, 1648, 1650}},
-             // Pikmin Adventure (PKM, 0x028CDAF8): as Octopus Dance, with early reflection 3 and set 5. Twelve sounds,
-             // from SE_PKM_PLAYER_FALL_GATE to SE_PKM_TONOSAMA_BREAK_EYE.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.02f), f(1.0f), f(0.6f), f(0.4f), f(1.0f), 3, 5, f(0.1f), f(0.9f), 0, kThreaded, 8, 4},
-              {1767, 1802, 1828, 1864, 1885, 1886, 1914, 1967, 1968, 1999, 2000, 2018}},
-             // Battle Quest (ZLD, 0x028DDD70): as Luigi's Ghost Mansion. SE_ZLD_MAIN_TITLE and SE_ZLD_GATE_OPEN.
-             {nwsnd::kEffectDeviceTv,
-              0,
-              nwsnd::EffectType::kNintendoLandReverb,
-              {f(0.02f), f(1.0f), f(0.6f), f(0.4f), f(1.0f), 3, 3, f(0.1f), f(0.9f), 0, kThreaded, 8, 4},
-              {2078, 2155}},
-         }},
+        {kAmiiboFestival, EffectsOfGame(nwsnd::kAmiiboFestivalSha1)},
+        {kMarioParty10, EffectsOfGame(nwsnd::kMarioParty10Sha1)},
+        {kWiiPartyU, EffectsOfGame(nwsnd::kWiiPartyUSha1)},
+        {kNintendoLand, EffectsOfGame(nwsnd::kNintendoLandSha1)},
     };
     return kProfiles;
 }
@@ -289,10 +190,9 @@ const EffectProfile* FindEffectProfile(const GameIdentity& game)
 namespace
 {
 
-// Wii Party U's sound archive, and its theme of the score game. Variable 0 holds the level of the player's score. At
+// Wii Party U's theme of the score game. Variable 0 holds the level of the player's score. At
 // -1, as nw::snd starts it, the theme plays its first layers. A rip holds that start as a variant too, before the three
 // levels (docs/csf.md, "Archive mode").
-constexpr std::string_view kWiiPartyUArchive = "528580bb03f3fbdea2815d7fa7b355233d90d28d";
 constexpr std::string_view kScoreTheme = "SEQ_BGM_NPG006_THEMA";
 
 // `values` by their numbers in the csf_var tag. A track's variable i is TrackVariableKey(track, 32 + i).
@@ -325,7 +225,7 @@ std::vector<xsflib::psf::Variables> VariantsOf(std::string_view archive_sha1, st
     {
         variants.push_back(start);
     }
-    else if (archive_sha1 == kWiiPartyUArchive && label == kScoreTheme)
+    else if (archive_sha1 == nwsnd::kWiiPartyUSha1 && label == kScoreTheme)
     {
         variants.push_back({{0, -1}});
     }

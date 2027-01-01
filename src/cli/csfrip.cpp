@@ -33,6 +33,7 @@
 #include "ntdlib/rip/archive.h"
 #include "ntdlib/rip/archive_mode.h"
 #include "xsflib/cli/length_analysis.h"
+#include "xsflib/cli/progress_ticker.h"
 #include "xsflib/cli/rip.h"
 #include "xsflib/rip/file_names.h"
 #include "xsflib/rip/length.h"
@@ -99,7 +100,19 @@ constexpr char kUsage[] =
     "  --version            show the version\n"
     "  -h, --help           show this help\n";
 
+// The line of the stage that compresses and writes a rip's .csflib.
+constexpr char kWritingLibrary[] = "writing the library";
+
 using Options = xsflib::cli::RipOptions;
+
+// Prints `line` to stderr as a stage of a rip starts, and again whenever no line of the stage has come for
+// xsflib::cli::kProgressInterval. The lines stop when the ticker is destroyed.
+xsflib::cli::ProgressTicker StartStage(const std::string& line)
+{
+    std::fprintf(stderr, "%s\n", line.c_str());
+
+    return {stderr, xsflib::cli::kProgressInterval, [line] { return line; }};
+}
 
 // What a sound archive is ripped with: the archive's file and the group files found for it, by their paths in the title
 // (or beside a loose archive). Game mode adds the game's executable and profile. Archive mode adds the descriptor's
@@ -216,6 +229,8 @@ const ntdlib::rip::ArchiveRipTool<csf::rip::RipFormat, ArchiveToRip>& ArchiveToo
         };
         t.build_library = [](const ArchiveToRip& rip, std::span<const uint32_t> sounds, const Tags& tags)
         {
+            const xsflib::cli::ProgressTicker ticker = StartStage(kWritingLibrary);
+
             return rip.profile
                        ? csf::rip::BuildLibrary(rip.executable, rip.archive, sounds, rip.profile->profile(), tags)
                        : ntdlib::rip::BuildArchiveLibrary<csf::rip::RipFormat>(rip.archive, rip.groups, rip.settings,
@@ -373,6 +388,7 @@ std::optional<std::string> WriteJAudioLibrary(const fs::path& out_dir, xsflib::r
                                               const csf::rip::JAudioGame& jaudio, const csf::rip::JAudioFiles& files,
                                               const std::set<std::string>* read, const Tags& tags)
 {
+    const xsflib::cli::ProgressTicker ticker = StartStage(kWritingLibrary);
     const std::vector<uint8_t> lib = csf::rip::BuildJAudioLibrary(jaudio, files.executable, files.sound, tags, read);
 
     return xsflib::cli::WriteLibrary(out_dir, names, fs::path(jaudio.startup_archive).stem().string(), lib);
@@ -409,7 +425,12 @@ int RipJAudioGame(const std::string& input, const fs::path& out_dir, const Optio
         return *refused;
     }
 
-    const csf::rip::JAudioFiles files = csf::rip::ReadJAudioFiles(jaudio, game);
+    const csf::rip::JAudioFiles files = [&jaudio, &game]
+    {
+        const xsflib::cli::ProgressTicker ticker = StartStage("reading the sound files");
+
+        return csf::rip::ReadJAudioFiles(jaudio, game);
+    }();
     const std::map<std::string, std::vector<uint8_t>> content = csf::ContentFiles(files.sound);
     const std::vector<ntdlib::jaudio::SoundEntry> sounds = csf::rip::JAudioSounds(jaudio, content);
 

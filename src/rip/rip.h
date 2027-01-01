@@ -93,7 +93,8 @@ const GameProfile* FindProfile(const GameIdentity& game);
 ArchiveDescriptor GameSettings(const title::GameFiles& game, const GameProfile* profile);
 
 // The effects that a game puts on its aux buses, for archive-mode rips of its sound archives (docs/csf.md, "Effects"):
-// the release, and the effects in the order that the game appends them.
+// the release, and the effects in the order that the game appends them, from ntdlib's table of the games' effects
+// (ntdlib/cafe/snd/game_effects.h).
 struct EffectProfile
 {
     GameRelease release;

@@ -17,6 +17,14 @@ A rip is in one of two modes:
   archive mode (`--mode archive`). Game mode doesn't play them. Mario Party 10 therefore rips in archive mode unless
   `--mode game` asks for game mode.
 
+The Wii U mixes sound on a DSP. The program that the DSP runs comes with the console's system software, not with any
+game. In both modes, the player does the DSP's mixing in code instead, with the same arithmetic as the DSP program.
+`docs/csf.md` specifies the format.
+
+CSF comes with a ripper (`csfrip`), a command-line renderer (`csfplay`), a foobar2000 component and an XMPlay plugin.
+
+## Supported games
+
 The Wind Waker HD plays some of its music from streams, and CSF doesn't rip streams. A rip of the game contains the
 music that the game plays as sequences, and the game's sound effects. `--bgm` rips only the music. Some effects play
 one of several variants by a value that the game gives them, such as the kind of ground under a footstep. A rip
@@ -70,20 +78,24 @@ each arrangement:
 A variant plays its state from the start. In the game, the volumes move to a new state over up to 143 frames. Rips of
 Twilight Princess HD made by `csfrip` 1.6.0 or later require a player from CSF 1.6.0 or later. CSF 1.5.0 refuses them.
 
-The Wii U mixes sound on a DSP. The program that the DSP runs comes with the console's system software, not with any
-game. In both modes, the player does the DSP's mixing in code instead, with the same arithmetic as the DSP program.
-`docs/csf.md` specifies the format.
+## Ripping a game
 
-CSF comes with a ripper (`csfrip`), a command-line renderer (`csfplay`), a foobar2000 component and an XMPlay plugin.
+```
+csfrip [options] <input>...
+```
 
-## Tools
-
-| Tool | Description |
-|---|---|
-| `csfrip [options] <input>...` | Rips each input into a `.csflib` and a `.minicsf` for each sound. Each `.minicsf` is tagged with the sound's length and fade, counted from its first sound, and a loop also with its start and the length of one pass. The rip goes in a folder next to the input, named after the input with `_csf` added. `-o` names another folder. A `.csflib` that differs from one of the same name in the folder gets the next free name, such as `<name>_2.csflib`, and the rips already in the folder still play. To replace earlier rips, rip into an empty folder. An input is a Wii U game or a sound archive (`.bfsar`). A game can be a Wii U archive (`.wua`), an extracted title (the folder that contains `code/`, `content/` and `meta/`), or a folder of several titles (such as a game and its update). Each sound archive of a game gets a folder of its own. The files of a JAudio game go straight into the rip's folder. A game with a driver profile is ripped in game mode, apart from Mario Party 10. Anything else is ripped in archive mode. `--mode` overrides that choice. `--list` lists a game's sound archives, what each contains (for a JAudio game, its sounds) and whether the game has a driver profile. `--only REGEX` rips the sounds whose labels match, `--bgm` rips the music, and `--help` shows the rest. Sequences that make no sound (such as placeholders, and sequences that only set values for the game) are listed and skipped. |
-| `csfplay [options] <file>...` | Renders each `.minicsf` at 48,000 Hz to a WAV file next to it, the way a soundtrack album plays a track: 0.5 s of silence, the file from its first sound for the tagged length and fade, then 1 s of silence. `-o FILE` writes FILE instead, as WAV or FLAC by its extension. `--length` and `--fade` override the tags. `--fade-exponent P` sets the fade curve, from 0.5 to 4: 1 fades linearly, and the default, 2, fades with the square of the time left in the fade. Most soundtrack albums fade that way. `--keep-opening`, `--start-silence T`, `--end-silence T`, `--loops N`, `--loop-fade T`, `--one-pass-over T`, `--ignore-tags` and `--keep-ending` change how a track plays. `--raw` plays the file as it is, with no skip and no added silence. `--info` shows a file's tags and the files it loads. |
-| `foo_input_csf` | The foobar2000 component, for foobar2000 on Windows and macOS. It plays `.minicsf` and `.csf` files, and shows and edits their tags. It renders ahead during playback to make seeking quick. `plugins/foobar2000/README.md` describes how to build it. |
-| `xmp-csf` | The XMPlay plugin, for XMPlay on Windows: a 32-bit DLL, `xmp-csf.dll`. It plays `.minicsf` and `.csf` files and shows their tags. It renders ahead during playback to make seeking quick. `plugins/xmplay/README.md` describes how to build it. |
+`csfrip` rips each input into a `.csflib` and a `.minicsf` for each sound. Each `.minicsf` is tagged with the sound's
+length and fade, counted from its first sound, and a loop also with its start and the length of one pass. The rip goes
+in a folder next to the input, named after the input with `_csf` added. `-o` names another folder. A `.csflib` that
+differs from one of the same name in the folder gets the next free name, such as `<name>_2.csflib`, and the rips already
+in the folder still play. To replace earlier rips, rip into an empty folder. An input is a Wii U game or a sound archive
+(`.bfsar`). A game can be a Wii U archive (`.wua`), an extracted title (the folder that contains `code/`, `content/` and
+`meta/`), or a folder of several titles (such as a game and its update). Each sound archive of a game gets a folder of
+its own. The files of a JAudio game go straight into the rip's folder. A game with a driver profile is ripped in game
+mode, apart from Mario Party 10. Anything else is ripped in archive mode. `--mode` overrides that choice. `--list` lists
+a game's sound archives, what each contains (for a JAudio game, its sounds) and whether the game has a driver profile.
+`--only REGEX` rips the sounds whose labels match, `--bgm` rips the music, and `--help` shows the rest. Sequences that
+make no sound (such as placeholders, and sequences that only set values for the game) are listed and skipped.
 
 `csfrip` reads games whose files are stored decrypted: Wii U archives (made by Cemu) and extracted titles. When the
 game's update is there too, the update's files are laid over the game's files. The console does the same. Disc images
@@ -103,10 +115,29 @@ under other names. While a group is still missing, `csfrip` also searches the SA
 folder. It adds each group file in them whose files match the sound archive's. A compressed SARC (`.szs`) isn't
 searched. Sequences whose banks or waves are in a group file that isn't found are skipped.
 
+## Playing CSF files
+
+```
+csfplay [options] <file>...
+```
+
+`csfplay` renders each `.minicsf` at 48,000 Hz to a WAV file next to it, the way a soundtrack album plays a track: 0.5 s
+of silence, the file from its first sound for the tagged length and fade, then 1 s of silence. `-o FILE` writes FILE
+instead, as WAV or FLAC by its extension. `--length` and `--fade` override the tags. `--fade-exponent P` sets the fade
+curve, from 0.5 to 4: 1 fades linearly, and the default, 2, fades with the square of the time left in the fade. Most
+soundtrack albums fade that way. `--keep-opening`, `--start-silence T`, `--end-silence T`, `--loops N`, `--loop-fade T`,
+`--one-pass-over T`, `--ignore-tags` and `--keep-ending` change how a track plays. `--raw` plays the file as it is, with
+no skip and no added silence. `--info` shows a file's tags and the files it loads.
+
 Both tools accept several inputs and continue if one fails. A path that doesn't exist stops the command before it writes
 any files. For example, `csfrip game.wua` writes `game_csf/`, with a folder for each of the game's sound archives. Then
 `csfplay game_csf/*/*.minicsf` renders every sound in it. The rip of a JAudio game has no such folders, and
 `csfplay game_csf/*.minicsf` renders it. `--version` shows a tool's version.
+
+| Tool | Description |
+|---|---|
+| `foo_input_csf` | The foobar2000 component, for foobar2000 on Windows and macOS. It plays `.minicsf` and `.csf` files, and shows and edits their tags. It renders ahead during playback to make seeking quick. `plugins/foobar2000/README.md` describes how to build it. |
+| `xmp-csf` | The XMPlay plugin, for XMPlay on Windows: a 32-bit DLL, `xmp-csf.dll`. It plays `.minicsf` and `.csf` files and shows their tags. It renders ahead during playback to make seeking quick. `plugins/xmplay/README.md` describes how to build it. |
 
 ### Downloads
 
@@ -115,9 +146,6 @@ foobar2000 on Windows, and the XMPlay plugin. On macOS, build CSF from source (s
 
 To install the XMPlay plugin, unzip `xmp-csf-X.Y.Z.zip` and put `xmp-csf.dll` in XMPlay's folder, or in a folder
 inside it. Then restart XMPlay.
-
-Game mode runs the game's sound code on an emulated CPU. The 32-bit XMPlay plugin plays it at about real time with
-nothing to spare, and it can stutter on a slower or busy PC. For game-mode rips, use the 64-bit foobar2000 component.
 
 ### Drag and drop
 
@@ -179,6 +207,39 @@ fades, seeks, volume, group files and effects. Playback and rendering ahead come
 The length analysis comes from xsflib too. The ripper test (`tests/rip_test.cpp`) measures ntdlib's length cases on
 CSF's model: a sequence of each kind that the analysis tells apart.
 
+## Known limitations
+
+- Game mode has profiles for four games. Other games with the NintendoWare sound library rip in archive mode. The model
+  in archive mode follows the version of the sound library in amiibo Festival. A game with another version may play
+  differently from the console. A JAudio game without a profile can't be ripped.
+- The DSP program reads the coefficients of its resampling filters from the ROM of the DSP. No file contains that ROM.
+  CSF uses the coefficients of the Wii. They're very likely the same.
+- The code of a game can set up the effects of the sound library in the console (reverb, chorus and delay). Archive mode
+  plays them only for a game with an effect profile. Four games have one. A sound archive ripped on its own plays
+  without them. Game mode plays without effects.
+- The output is the stereo mix for the TV. The GamePad output, the speakers of the Wii Remotes and the surround mix
+  aren't played.
+- A sound that depends on values the game sets plays as it does before the game sets any, unless a profile gives it
+  variants. A variant plays its state from the start. The game moves a piece of music into a new state over up to a few
+  seconds. In Twilight Princess HD, the code of some fights writes statuses once the piece plays. A rip leaves those
+  states out. A sequence that draws random numbers takes the same path every time.
+- Sounds that play until the game stops them (such as ambiences) get two loops and a fade if the ripper can detect their
+  loops. Otherwise, they play until their notes end. The analysis plays music for up to an hour and other sounds for up
+  to ten minutes. A sound still playing at the limit gets ten minutes and a fade.
+- Only sequenced sounds are ripped. Use tools such as vgmstream for BFSTM streams. Wave sounds aren't ripped. Sequences
+  whose data is in a group file that can't be found are skipped. The Wind Waker HD plays some of its music from streams.
+  A rip of the game contains the music that the game plays as sequences. It also contains the sound effects of the game.
+  JAudio plays those as sequences too. Four effects of the game make no sound in a rip with any value. `csfrip` skips
+  them.
+- A rip of a JAudio game runs the mixer of the game on the emulated CPU. It renders far more slowly than other rips. A
+  slow computer may not play it in real time.
+- Game mode runs the sound code of the game on an emulated CPU. The 32-bit XMPlay plugin plays game-mode rips at about
+  real time with nothing to spare, and it can stutter on a slower or busy PC. Use the 64-bit foobar2000 component for
+  game-mode rips.
+- A seek back past the audio that the component or the XMPlay plugin keeps renders from the start of the track. Such
+  seeks happen only in tracks longer than ten minutes and in endless playback.
+- Encrypted games (disc images and installable titles) aren't read.
+
 ## Layout
 
 ```
@@ -193,6 +254,13 @@ plugins/      the foobar2000 component and the XMPlay plugin
 tests/        ctest suites
 externals/    xsflib and ntdlib, the code that CSF shares with other players and converters (Git submodules)
 ```
+
+## Credits
+
+- [ZArchive](https://github.com/Exzap/ZArchive), by Exzap
+- [WiiUBrew](https://wiiubrew.org), by the WiiUBrew contributors
+
+The credits for the code that CSF builds on are in the READMEs of its libraries.
 
 ## Licence
 

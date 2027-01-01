@@ -27,16 +27,6 @@ The submodules also contain code that no CSF program contains: Teakra in ntdlib,
 puff in ntdlib's `src/common/inflate.cpp`. xsflib also offers liblzma and bzip2 for disc images. CSF's build fetches
 neither. The notices of ntdlib and xsflib list those components and their licences.
 
-## Reference material (no code taken)
-
-- [ZArchive](https://github.com/Exzap/ZArchive) (MIT No Attribution) defines the format of Cemu's Wii U archives (.wua).
-  CSF's reader was written from ZArchive's description of the structures of the format.
-- [WiiUBrew](https://wiiubrew.org) documents the Wii U's hardware, its title IDs and its file formats.
-- [Cemu](https://github.com/cemu-project/Cemu) (MPL-2.0) and [decaf-emu](https://github.com/decaf-emu/decaf-emu)
-  (GPL-3.0) are the references for how the Wii U behaves. No code is taken from them. Where CSF follows their behaviour,
-  the code is written from a description of that behaviour. The person who writes that code hasn't read their source for
-  it.
-
 ## Game data
 
 Nothing in this repository licenses game data. Rips (`.csflib`) contain a game's sound data, and game-mode rips contain
